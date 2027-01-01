@@ -1,0 +1,98 @@
+# =====================================================================
+# .gitignore — hardened for a security lab repository
+# NOTE: .gitignore only stops *accidental* `git add .`. It does NOT stop
+# `git add -f`. The pre-commit / pre-push hooks and CI gitleaks scan are
+# the enforcement layer (see README "Defense in depth").
+# =====================================================================
+
+# ---- Environment files (secrets live here) ----
+.env
+.env.*
+*.env
+.envrc
+!.env.example
+!.env.sample
+!.env.template
+
+# ---- Private keys, certificates & keystores ----
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.kdbx
+*.gpg
+*.asc
+*.ppk
+id_rsa
+id_rsa*
+id_dsa*
+id_ecdsa*
+id_ed25519*
+!*.pub
+
+# ---- Cloud / tooling credentials ----
+credentials
+credentials.json
+*credentials*.json
+service-account*.json
+*-sa-key*.json
+client_secret*.json
+token.json
+.aws/
+.azure/
+.gcloud/
+.kube/
+kubeconfig*
+.docker/config.json
+.npmrc
+.pypirc
+.netrc
+.git-credentials
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+.terraform/
+secrets.*
+!secrets.example.*
+vault-token*
+
+# ---- Scanner output (reports CONTAIN the secrets they found) ----
+gitleaks-report*.json
+gitleaks-report*.sarif
+*.sarif
+.gitleaks-baseline*.json
+
+# ---- Generated synthetic telemetry (reproducible; never commit) ----
+data/
+out/
+*.log
+*.jsonl
+!tests/fixtures/*.jsonl
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+env/
+*.egg-info/
+dist/
+build/
+
+# ---- Editors / OS ----
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db

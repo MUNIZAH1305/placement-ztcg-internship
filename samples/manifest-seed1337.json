@@ -1,0 +1,33 @@
+{
+  "campaigns": [
+    "cmp-bf-01",
+    "cmp-bf-02",
+    "cmp-cs-01",
+    "cmp-idor-01",
+    "cmp-ps-01"
+  ],
+  "event_count": 7440,
+  "events_by_scenario": {
+    "baseline": 6421,
+    "brute_force": 182,
+    "credential_stuffing": 362,
+    "idor_probe": 295,
+    "password_spray": 180
+  },
+  "events_sha256": "78b2def494f604c03c14185d7fe90e3e71a60e63781f06d3f47644264313cf1c",
+  "generator": "synthlog",
+  "generator_version": "1.0.0",
+  "hours": 24,
+  "malicious_event_count": 1019,
+  "scenarios": [
+    "baseline",
+    "brute_force",
+    "password_spray",
+    "credential_stuffing",
+    "idor_probe"
+  ],
+  "schema_version": "1.0",
+  "seed": 1337,
+  "start": "2027-01-04T00:00:00.000Z",
+  "users": 200
+}

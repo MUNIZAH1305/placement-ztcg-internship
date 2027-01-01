@@ -1,0 +1,91 @@
+name: security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GITLEAKS_VERSION: "8.28.0"
+
+jobs:
+  gitleaks:
+    name: gitleaks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write   # upload redacted SARIF to the Security tab
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0        # scan the FULL history, not just the last commit
+          persist-credentials: false
+
+      - name: Install gitleaks (pinned + checksum verified)
+        run: |
+          set -euo pipefail
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          tgz="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfL -o "$tgz" "$base/$tgz"
+          curl -sSfL -o sums.txt "$base/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          grep " ${tgz}\$" sums.txt | sha256sum -c -
+          tar -xzf "$tgz" gitleaks
+          sudo install -m 0755 gitleaks /usr/local/bin/gitleaks
+          gitleaks version
+
+      - name: Scan full git history
+        run: |
+          gitleaks git --no-banner --redact -v \
+            --config .gitleaks.toml \
+            --log-opts="--all" \
+            --report-format sarif --report-path gitleaks.sarif .
+
+      - name: Prove the config catches canaries (.env, PEM, bearer) and ignores decoys
+        run: |
+          set -euo pipefail
+          python3 scripts/make_canaries.py "$RUNNER_TEMP/canaries"
+          gitleaks dir "$RUNNER_TEMP/canaries" --no-banner --redact \
+            --config .gitleaks.toml --exit-code 0 \
+            --report-format json --report-path "$RUNNER_TEMP/canary-report.json"
+          python3 scripts/make_canaries.py "$RUNNER_TEMP/canaries" --check "$RUNNER_TEMP/canary-report.json"
+
+      - name: Upload SARIF
+        if: always() && hashFiles('gitleaks.sarif') != ''
+        continue-on-error: true   # fork PRs cannot write security events
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: gitleaks.sarif
+          category: gitleaks
+
+  tests:
+    name: tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements-dev.txt
+      - name: secret_guard selftest
+        run: python scripts/secret_guard.py selftest
+      - name: Unit + end-to-end hook tests
+        run: |
+          git config --global user.email ci@example.com
+          git config --global user.name ci
+          python -m pytest -q
+      - name: Reproducibility + realism gate
+        run: |
+          python -m synthlog generate --seed 1337
+          diff <(python -c "import json;print(json.load(open('data/manifest.json'))['events_sha256'])") \
+               <(python -c "import json;print(json.load(open('samples/manifest-seed1337.json'))['events_sha256'])")
+          python -m synthlog detect data/events.jsonl --labels data/labels.jsonl --strict

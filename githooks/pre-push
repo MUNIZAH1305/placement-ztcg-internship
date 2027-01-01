@@ -1,0 +1,31 @@
+#!/usr/bin/env sh
+# pre-push: last local gate. Scans every commit about to leave the machine,
+# which also catches commits made with `git commit --no-verify`.
+set -eu
+root=$(git rev-parse --show-toplevel)
+# Find a working Python >= 3.11 (Windows often has python/py but no python3).
+PY=""
+for c in python3 python py; do
+  if "$c" -c "import sys; sys.exit(sys.version_info < (3, 11))" >/dev/null 2>&1; then PY=$c; break; fi
+done
+if [ -z "$PY" ]; then echo "hook: Python 3.11+ not found on PATH — cannot run secret_guard" >&2; exit 1; fi
+refs=$(cat)          # "<local ref> <local sha> <remote ref> <remote sha>" lines
+status=0
+zero=0000000000000000000000000000000000000000
+
+if command -v gitleaks >/dev/null 2>&1; then
+  printf '%s\n' "$refs" | while read -r lref lsha rref rsha; do
+    [ -z "${lsha:-}" ] && continue
+    [ "$lsha" = "$zero" ] && continue
+    if [ "$rsha" = "$zero" ]; then range="$lsha --not --remotes"; else range="$rsha..$lsha"; fi
+    gitleaks git --redact --no-banner --config "$root/.gitleaks.toml" \
+      --log-opts="$range" "$root" || exit 1
+  done || status=1
+fi
+
+printf '%s\n' "$refs" | "$PY" "$root/scripts/secret_guard.py" push || status=1
+
+if [ "$status" -ne 0 ]; then
+  echo "pre-push: push BLOCKED. Rewrite the offending commit (git reset --soft / git rebase -i), rotate any real secret, push again." >&2
+fi
+exit "$status"
