@@ -1,0 +1,27 @@
+#!/usr/bin/env sh
+# pre-commit: block secrets before they enter history.
+# Layer 1: gitleaks (full upstream + custom rules) if installed.
+# Layer 2: scripts/secret_guard.py (custom rules, stdlib only) — always runs.
+set -eu
+root=$(git rev-parse --show-toplevel)
+# Find a working Python >= 3.11 (Windows often has python/py but no python3).
+PY=""
+for c in python3 python py; do
+  if "$c" -c "import sys; sys.exit(sys.version_info < (3, 11))" >/dev/null 2>&1; then PY=$c; break; fi
+done
+if [ -z "$PY" ]; then echo "hook: Python 3.11+ not found on PATH — cannot run secret_guard" >&2; exit 1; fi
+status=0
+
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks git --pre-commit --staged --redact --no-banner \
+    --config "$root/.gitleaks.toml" "$root" || status=1
+else
+  echo "pre-commit: gitleaks not found — running secret_guard only (install gitleaks for full coverage)" >&2
+fi
+
+"$PY" "$root/scripts/secret_guard.py" staged || status=1
+
+if [ "$status" -ne 0 ]; then
+  echo "pre-commit: commit BLOCKED by secret scanning." >&2
+fi
+exit "$status"

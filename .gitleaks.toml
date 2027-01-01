@@ -1,0 +1,95 @@
+# =====================================================================
+# Gitleaks configuration — placement-ztcg-internship
+# Tested against gitleaks v8.28.x (uses [[allowlists]] syntax from >= v8.25).
+#
+# Strategy:
+#   1. Inherit the ~200 upstream default rules (AWS, GitHub, Slack, JWT...).
+#   2. Add repo-specific rules for the three things this lab must block:
+#        .env files, PEM / key material, and bearer tokens.
+#   3. Keep allowlists NARROW: path-scoped or placeholder-scoped only.
+#
+# The same custom rules are enforced offline by scripts/secret_guard.py,
+# which reads THIS file, so there is one source of truth.
+# Regexes are written in the RE2/Python common subset (no lookarounds).
+# =====================================================================
+
+title = "placement-ztcg-internship secret scanning"
+
+[extend]
+useDefault = true
+
+# ---------------------------------------------------------------------
+# Rule 1: any committed dotenv file (path-only rule -> flags the FILE)
+# ---------------------------------------------------------------------
+[[rules]]
+id = "dotenv-file"
+description = "Dotenv file committed (.env, .env.local, prod.env ...). Use .env.example with placeholders instead."
+path = '''(?i)(^|/)(\.env(\.[a-z0-9_-]+)?|[a-z0-9_-]+\.env)$'''
+tags = ["file", "dotenv"]
+
+    [[rules.allowlists]]
+    description = "Templates with placeholder values are allowed"
+    paths = ['''(?i)(^|/)\.env\.(example|sample|template)$''']
+
+# ---------------------------------------------------------------------
+# Rule 2: key material files by name/extension (binary keystores too)
+# ---------------------------------------------------------------------
+[[rules]]
+id = "key-material-file"
+description = "Private key / keystore file committed (.pem .key .p12 .pfx .jks id_rsa ...)"
+path = '''(?i)(^|/)([^/]+\.(pem|key|p8|p12|pfx|jks|keystore|ppk)|id_(rsa|dsa|ecdsa|ed25519))$'''
+tags = ["file", "key"]
+
+# ---------------------------------------------------------------------
+# Rule 3: PEM private key block inside ANY file (pasted into code/config)
+# ---------------------------------------------------------------------
+[[rules]]
+id = "pem-private-key-block"
+description = "PEM-encoded private key block"
+regex = '''-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY( BLOCK)?-----'''
+keywords = ["private key"]
+tags = ["key", "pem"]
+
+# ---------------------------------------------------------------------
+# Rule 4: bearer tokens in headers, curl commands, HTTP dumps, code
+# ---------------------------------------------------------------------
+[[rules]]
+id = "http-bearer-token"
+description = "Bearer token (Authorization header / curl -H / HTTP dump)"
+regex = '''(?i)\bbearer\s+([a-z0-9_~+/-]{8,}(\.[a-z0-9_~+/=-]+)*=*)'''
+secretGroup = 1
+entropy = 3.2
+keywords = ["bearer"]
+tags = ["token", "http"]
+
+    [[rules.allowlists]]
+    description = "Documentation placeholders (Bearer <token>, Bearer REDACTED, Bearer $TOKEN)"
+    regexTarget = "secret"
+    regexes = ['''(?i)^(redacted|placeholder|example|changeme|your[_-]?token[a-z_-]*|x{6,}|\*+)$''']
+    stopwords = ["redacted", "placeholder", "example", "your_token", "your-token", "dummy"]
+
+# ---------------------------------------------------------------------
+# Rule 5: secret-looking assignments in env/config style files
+# (catches secrets even when the file is named e.g. settings.conf)
+# ---------------------------------------------------------------------
+[[rules]]
+id = "config-secret-assignment"
+description = "SECRET/TOKEN/PASSWORD/API_KEY assignment with a real-looking value in a config file"
+regex = '''(?im)^\s*(?:export\s+)?[a-z0-9_]*(?:secret|token|passw(?:or)?d|api_?key|private_?key|access_?key)[a-z0-9_]*\s*[=:]\s*["']?([^\s"'#]{8,})'''
+secretGroup = 1
+entropy = 3.0
+path = '''(?i)(^|/)([^/]*\.env[^/]*|[^/]+\.(ini|cfg|conf|properties|sh|bash|zsh|tfvars))$'''
+keywords = ["secret", "token", "password", "passwd", "api_key", "apikey", "private_key", "access_key", "accesskey", "privatekey"]
+tags = ["config"]
+
+    [[rules.allowlists]]
+    description = "Variable references and obvious placeholders"
+    regexTarget = "secret"
+    regexes = ['''(?i)^(\$\{?[a-z_][a-z0-9_]*\}?|<[^>]+>|changeme|change_me|placeholder|example[a-z0-9_-]*|x{6,}|\*+)$''']
+
+# ---------------------------------------------------------------------
+# Global allowlist — intentionally tiny.
+# ---------------------------------------------------------------------
+[[allowlists]]
+description = "The scanner config itself contains detection regexes, not secrets"
+paths = ['''(^|/)\.gitleaks\.toml$''']

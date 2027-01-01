@@ -1,0 +1,24 @@
+# Optional alternative to `make setup` for people who already use the
+# pre-commit framework:  pipx install pre-commit && pre-commit install --hook-type pre-commit --hook-type pre-push
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.28.0
+    hooks:
+      - id: gitleaks
+        stages: [pre-commit]
+
+  - repo: local
+    hooks:
+      - id: secret-guard-staged
+        name: secret_guard (custom rules, staged)
+        entry: python3 scripts/secret_guard.py staged
+        language: system
+        pass_filenames: false
+        stages: [pre-commit]
+      - id: secret-guard-selftest
+        name: secret_guard selftest
+        entry: python3 scripts/secret_guard.py selftest
+        language: system
+        pass_filenames: false
+        files: ^(\.gitleaks\.toml|scripts/secret_guard\.py)$
+        stages: [pre-commit]
